@@ -17,7 +17,7 @@ Cambridge YLE（Starters / Movers / Flyers）、A2 Key（KET）、B1 Preliminary
 
 Flyers 頁面（`flyers-vocab.html`）由 Movers 頁面為範本，以 `python3 tools/levels/port_level.py flyers` 產生：保留 Flyers 自己的單字、圖片、顏色與進度儲存位置，其餘功能與 Movers 相同。之後改了 Movers 頁面，重新執行這個指令即可同步到 Flyers。
 
-`data/starters-sentences.json` 是 Starters 的例句（471 句）與看圖句（168 句，其中 158 句附錯誤句），句中只使用 Pre A1 Starters 的字；原稿在 `tools/sentences/starters.txt`，以 `python3 tools/sentences/build_starters.py` 產生 JSON，並檢查每個字都有例句、標示的字在句中、沒有超出 Starters 程度的字。音檔在 `audio/uk/st/`、`audio/us/st/`（`s` 例句、`p` 看圖句、`q` 錯誤句），設定同 Movers（英式 Fable、美式 Heart，語速 0.95，misaki 標註發音，它不認得的人名改用 espeak-ng），由 `tools/sentences/make_audio_starters.py` 產生、`check_audio_starters.py`（Whisper small.en）檢查；Fable 唸不清楚的英式句子改用 George 或 Lewis，列在 `tools/sentences/starters_voice_overrides.json`。缺音檔的句子在 JSON 標記 `"tts": true`，頁面改用裝置語音。Starters 頁面的功能與 Movers 相同。
+`data/starters-sentences.json` 是 Starters 的例句（471 句）與看圖句（168 句，其中 158 句附錯誤句），句中只使用 Pre A1 Starters 的字；原稿在 `tools/sentences/starters.txt`，以 `python3 tools/sentences/build_starters.py` 產生 JSON，並檢查每個字都有例句、標示的字在句中、沒有超出 Starters 程度的字。音檔在 `audio/uk/st/`、`audio/us/st/`（`s` 例句、`p` 看圖句、`q` 錯誤句），設定同 Movers（英式 Fable、美式 Heart，語速 0.95，misaki 標註發音，它不認得的人名改用 espeak-ng），由 `tools/sentences/make_audio.py` 產生、`check_audio.py`（Whisper small.en）檢查；Fable 唸不清楚的英式句子改用 George 或 Lewis，列在 `tools/sentences/starters_voice_overrides.json`。缺音檔的句子在 JSON 標記 `"tts": true`，頁面改用裝置語音。Starters 頁面的功能與 Movers 相同。
 
 ## 單字來源
 

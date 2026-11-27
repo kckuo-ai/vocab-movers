@@ -17,7 +17,7 @@ Checks before writing:
     in EXTRA below) — anything else is reported and nothing is written
 Audio paths point to audio/{uk,us}/st/{s,p,q}/<slug>.mp3. Until those MP3s
 exist each entry carries "tts": true and the page reads it with the device
-voice; tools/sentences/make_audio_starters.py creates the MP3s and clears the flag.
+voice; tools/sentences/make_audio.py creates the MP3s and clears the flag.
 """
 import json, re, sys
 from pathlib import Path
