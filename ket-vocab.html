@@ -2392,219 +2392,17 @@ function speak(rawText, attempt, onSettle, opts) {
   }
 }
 
-/* ---------- pronunciation ----------
-   Primary source: Wikimedia Commons' volunteer-recorded pronunciation files
-   (real human voices, CC-licensed, free, no API key). Their filenames follow
-   a predictable pattern — En-us-{word}.ogg — so the URL can be built directly
-   from the word with NO lookup request first. That matters a lot here: it
-   keeps audio.play() fully synchronous inside the tap handler, which is what
-   Safari's autoplay rule requires. (The two earlier attempts both failed on
-   exactly this kind of issue: dictionaryapi.dev needed an async lookup and
-   has widely-reported broken audio links, and Google Translate's unofficial
-   TTS endpoint rejects third-party origins outright.)
-
-   Important: we request Wikimedia's auto-generated **MP3 transcode** rather
-   than the source .ogg, because Safari only gained native Ogg playback in
-   18.4 — MP3 works on every Safari version. Wikimedia generates these
-   transcodes automatically for uploaded audio and serves them from
-   upload.wikimedia.org under /transcoded/.
-
-   Not every word has a recording, and different contributors used different
-   naming, so we try a few candidate URLs in order and fall back to the
-   device's own speech synthesis if none load. Phrases with spaces skip
-   straight to TTS. */
-function md5Hex(s) {
-  // Wikimedia's upload paths are sharded by the MD5 of the filename, so a
-  // small MD5 implementation is needed to build direct file URLs.
-  function rl(n, c) { return (n << c) | (n >>> (32 - c)); }
-  function au(x, y) {
-    const l = (x & 0xFFFF) + (y & 0xFFFF);
-    return (((x >> 16) + (y >> 16) + (l >> 16)) << 16) | (l & 0xFFFF);
-  }
-  function cmn(q, a, b, x, s, t) { return au(rl(au(au(a, q), au(x, t)), s), b); }
-  function ff(a,b,c,d,x,s,t){return cmn((b&c)|(~b&d),a,b,x,s,t);}
-  function gg(a,b,c,d,x,s,t){return cmn((b&d)|(c&~d),a,b,x,s,t);}
-  function hh(a,b,c,d,x,s,t){return cmn(b^c^d,a,b,x,s,t);}
-  function ii(a,b,c,d,x,s,t){return cmn(c^(b|~d),a,b,x,s,t);}
-  function sb(str) {
-    const nb = ((str.length + 8) >> 6) + 1, blks = new Array(nb * 16).fill(0);
-    for (let i = 0; i < str.length; i++) blks[i >> 2] |= str.charCodeAt(i) << ((i % 4) * 8);
-    blks[str.length >> 2] |= 0x80 << ((str.length % 4) * 8);
-    blks[nb * 16 - 2] = str.length * 8;
-    return blks;
-  }
-  const x = sb(unescape(encodeURIComponent(s)));
-  let a = 1732584193, b = -271733879, c = -1732584194, d = 271733878;
-  for (let i = 0; i < x.length; i += 16) {
-    const oa=a, ob=b, oc=c, od=d;
-    a=ff(a,b,c,d,x[i],7,-680876936);d=ff(d,a,b,c,x[i+1],12,-389564586);c=ff(c,d,a,b,x[i+2],17,606105819);b=ff(b,c,d,a,x[i+3],22,-1044525330);
-    a=ff(a,b,c,d,x[i+4],7,-176418897);d=ff(d,a,b,c,x[i+5],12,1200080426);c=ff(c,d,a,b,x[i+6],17,-1473231341);b=ff(b,c,d,a,x[i+7],22,-45705983);
-    a=ff(a,b,c,d,x[i+8],7,1770035416);d=ff(d,a,b,c,x[i+9],12,-1958414417);c=ff(c,d,a,b,x[i+10],17,-42063);b=ff(b,c,d,a,x[i+11],22,-1990404162);
-    a=ff(a,b,c,d,x[i+12],7,1804603682);d=ff(d,a,b,c,x[i+13],12,-40341101);c=ff(c,d,a,b,x[i+14],17,-1502002290);b=ff(b,c,d,a,x[i+15],22,1236535329);
-    a=gg(a,b,c,d,x[i+1],5,-165796510);d=gg(d,a,b,c,x[i+6],9,-1069501632);c=gg(c,d,a,b,x[i+11],14,643717713);b=gg(b,c,d,a,x[i],20,-373897302);
-    a=gg(a,b,c,d,x[i+5],5,-701558691);d=gg(d,a,b,c,x[i+10],9,38016083);c=gg(c,d,a,b,x[i+15],14,-660478335);b=gg(b,c,d,a,x[i+4],20,-405537848);
-    a=gg(a,b,c,d,x[i+9],5,568446438);d=gg(d,a,b,c,x[i+14],9,-1019803690);c=gg(c,d,a,b,x[i+3],14,-187363961);b=gg(b,c,d,a,x[i+8],20,1163531501);
-    a=gg(a,b,c,d,x[i+13],5,-1444681467);d=gg(d,a,b,c,x[i+2],9,-51403784);c=gg(c,d,a,b,x[i+7],14,1735328473);b=gg(b,c,d,a,x[i+12],20,-1926607734);
-    a=hh(a,b,c,d,x[i+5],4,-378558);d=hh(d,a,b,c,x[i+8],11,-2022574463);c=hh(c,d,a,b,x[i+11],16,1839030562);b=hh(b,c,d,a,x[i+14],23,-35309556);
-    a=hh(a,b,c,d,x[i+1],4,-1530992060);d=hh(d,a,b,c,x[i+4],11,1272893353);c=hh(c,d,a,b,x[i+7],16,-155497632);b=hh(b,c,d,a,x[i+10],23,-1094730640);
-    a=hh(a,b,c,d,x[i+13],4,681279174);d=hh(d,a,b,c,x[i],11,-358537222);c=hh(c,d,a,b,x[i+3],16,-722521979);b=hh(b,c,d,a,x[i+6],23,76029189);
-    a=hh(a,b,c,d,x[i+9],4,-640364487);d=hh(d,a,b,c,x[i+12],11,-421815835);c=hh(c,d,a,b,x[i+15],16,530742520);b=hh(b,c,d,a,x[i+2],23,-995338651);
-    a=ii(a,b,c,d,x[i],6,-198630844);d=ii(d,a,b,c,x[i+7],10,1126891415);c=ii(c,d,a,b,x[i+14],15,-1416354905);b=ii(b,c,d,a,x[i+5],21,-57434055);
-    a=ii(a,b,c,d,x[i+12],6,1700485571);d=ii(d,a,b,c,x[i+3],10,-1894986606);c=ii(c,d,a,b,x[i+10],15,-1051523);b=ii(b,c,d,a,x[i+1],21,-2054922799);
-    a=ii(a,b,c,d,x[i+8],6,1873313359);d=ii(d,a,b,c,x[i+15],10,-30611744);c=ii(c,d,a,b,x[i+6],15,-1560198380);b=ii(b,c,d,a,x[i+13],21,1309151649);
-    a=ii(a,b,c,d,x[i+4],6,-145523070);d=ii(d,a,b,c,x[i+11],10,-1120210379);c=ii(c,d,a,b,x[i+2],15,718787259);b=ii(b,c,d,a,x[i+9],21,-343485551);
-    a=au(a,oa);b=au(b,ob);c=au(c,oc);d=au(d,od);
-  }
-  const hex = "0123456789abcdef";
-  return [a,b,c,d].map((n) => {
-    let out = "";
-    for (let i = 0; i < 4; i++) out += hex.charAt((n >> (i*8+4)) & 0x0F) + hex.charAt((n >> (i*8)) & 0x0F);
-    return out;
-  }).join("");
-}
-function commonsMp3Url(filename) {
-  // Wikimedia stores files at /<a>/<ab>/<name> where a/ab come from the MD5
-  // of the filename, and auto-generated MP3 transcodes live under
-  // /transcoded/<same path>/<name>.mp3
-  const name = filename.replace(/ /g, "_");
-  const h = md5Hex(name);
-  return `https://upload.wikimedia.org/wikipedia/commons/transcoded/${h[0]}/${h[0]}${h[1]}/${encodeURIComponent(name)}/${encodeURIComponent(name)}.mp3`;
-}
-/* ---------- recording index ----------
-   Which words actually have a Commons recording is looked up once, in the
-   background, through the Commons API (50 file names per request, CORS-enabled
-   with origin=*), and remembered in this browser. With that known:
-   - a word WITHOUT a recording goes straight to the system voice, inside the
-     tap — no failed audio loads first (those 5 failed loads were followed by a
-     system voice that "ran" but made no sound on iPhone, and cost ~2 s);
-   - a word WITH a recording plays the right file on the first try.
-   Words not looked up yet keep the old try-each-name behaviour. */
-const REC_KEY = "yle-rec-index-v1"; // shared by all four apps (same site)
-let REC_INDEX = (() => { try { return JSON.parse(localStorage.getItem(REC_KEY) || "{}") || {}; } catch (e) { return {}; } })();
-function saveRecIndex() { try { localStorage.setItem(REC_KEY, JSON.stringify(REC_INDEX)); } catch (e) {} }
-function candidateNames(lower) {
-  const cap = lower.charAt(0).toUpperCase() + lower.slice(1);
-  return [["uk", `En-uk-${lower}.ogg`], ["uk", `En-gb-${lower}.ogg`], ["us", `En-us-${lower}.ogg`], ["us", `En-us-${cap}.ogg`], ["gen", `En-${lower}.ogg`]];
-}
-// Only plain single words attempt a real recording — phrases and hyphenated
-// compounds essentially never have an exact-match file, so they go straight
-// to the system voice.
-function recordableWord(word) {
-  const w = String(word).trim();
-  if (!/^[A-Za-z']+$/.test(w)) return null;
-  const lower = w.toLowerCase();
-  if (FORCE_DEVICE_VOICE_WORDS.has(lower)) return null;
-  return lower;
-}
-function orderByAccent(pairs) {
-  // the 🇬🇧/🇺🇸 toggle decides which accent is tried first; the other is the backup
-  const pri = ACCENT === "uk" ? { uk: 0, us: 1, gen: 2 } : { us: 0, uk: 1, gen: 2 };
-  return pairs.map((p, i) => [p, i]).sort((a, b) => (pri[a[0][0]] - pri[b[0][0]]) || (a[1] - b[1])).map((x) => x[0]);
-}
-function recIndexStatus(word) {
-  const lower = recordableWord(word);
-  if (!lower) return "不適用";
-  const k = REC_INDEX[lower];
-  return !Array.isArray(k) ? "未查" : k.length ? `有錄音(${k.map((p) => p[1]).join(",")})` : "沒有錄音";
-}
-function commonsAudioCandidates(word) {
-  const lower = recordableWord(word);
-  if (!lower) return [];
-  const known = REC_INDEX[lower];
-  const pairs = Array.isArray(known) ? known : candidateNames(lower);
-  return orderByAccent(pairs).map((p) => commonsMp3Url(p[1]));
-}
 /* ---------- pre-generated pronunciations ----------
-   Every word and phrase also has an MP3 on this site (audio/uk, audio/us),
+   Every word and phrase has an MP3 on this site (audio/uk, audio/us),
    generated with the open-source Kokoro TTS model (Apache-2.0): British voice
-   "Lewis", American voice "Heart". They are played exactly like the real
-   recordings, which is what works reliably on iPhone, so the device's own
-   speech engine (silent in Safari on some iPhones) is only a last resort. */
+   "Lewis", American voice "Heart". Playing local MP3s works reliably on iPhone
+   and offline; the device's own speech engine is only a last resort. */
 function generatedSlug(text) {
   return canonicalWord(text).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 function generatedAudioUrl(text) {
   return `audio/${ACCENT === "uk" ? "uk" : "us"}/${generatedSlug(text)}.mp3`;
 }
-/* ---------- sound source setting (shared by all four apps) ----------
-   "gen"  (default): this site's generated MP3 — fast, one consistent voice
-   "real": Wikimedia Commons volunteer recordings first, generated MP3 as backup */
-const SOURCE_KEY = "yle-sound-source-v1";
-let SOUND_SOURCE = (() => { try { return localStorage.getItem(SOURCE_KEY) === "real" ? "real" : "gen"; } catch (e) { return "gen"; } })();
-function setSoundSource(v) {
-  SOUND_SOURCE = v === "real" ? "real" : "gen";
-  try { localStorage.setItem(SOURCE_KEY, SOUND_SOURCE); } catch (e) {}
-  if (SOUND_SOURCE === "real") setTimeout(buildRecordingIndex, 300);
-  render();
-  showToast(SOUND_SOURCE === "real" ? "🎙️ 已改為真人錄音優先" : "🔊 已改為預錄發音");
-}
-function soundSourceHtml() {
-  const seg = (v, label) => {
-    const on = SOUND_SOURCE === v;
-    return `<button style="flex:1;padding:9px 4px;border-radius:9px;font-weight:800;font-size:12.5px;background:${on ? "#fff" : "transparent"};color:${on ? "var(--ink)" : "#5B6779"};box-shadow:${on ? "0 2px 6px rgba(35,48,71,.12)" : "none"};" onclick="setSoundSource('${v}')">${label}</button>`;
-  };
-  return `<div class="dailyCard">
-    <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;">🔈 發音來源</div>
-    <div style="display:flex;gap:4px;background:#EEF1F7;border-radius:12px;padding:4px;">
-      ${seg("gen", "🔊 預錄（預設）")}${seg("real", "🎙️ 真人錄音優先")}
-    </div>
-    <div style="font-size:11px;color:#8592A6;margin-top:7px;line-height:1.5;">${SOUND_SOURCE === "gen"
-      ? "每個字都用同一個預錄聲音，速度快、音量一致。"
-      : "有志工真人錄音的字先播真人錄音，沒有的再用預錄聲音。"}</div>
-  </div>`;
-}
-let recIndexRunning = false;
-async function buildRecordingIndex() {
-  if (recIndexRunning || !("fetch" in window)) return;
-  recIndexRunning = true;
-  try {
-    const raw = (typeof WORDS !== "undefined" && WORDS.length) ? WORDS.map((w) => w.en) : PHONICS.flatMap((p) => p.words);
-    const todo = [...new Set(raw.map((r) => recordableWord(canonicalWord(r))).filter(Boolean))].filter((w) => !Array.isArray(REC_INDEX[w]));
-    if (todo.length) dbg(`錄音索引：背景查詢 ${todo.length} 個字…`);
-    for (let i = 0; i < todo.length; i += 10) {
-      const batch = todo.slice(i, i + 10);
-      const titleInfo = {};
-      batch.forEach((w) => candidateNames(w).forEach((p) => { titleInfo["File:" + p[1]] = { w, kind: p[0] }; }));
-      const url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&origin=*&titles="
-        + encodeURIComponent(Object.keys(titleInfo).join("|"));
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const q = (await res.json()).query || {};
-      const fromNorm = {};
-      (q.normalized || []).forEach((n) => { fromNorm[n.to] = n.from; });
-      const redirFrom = {};
-      (q.redirects || []).forEach((r) => { (redirFrom[r.to] = redirFrom[r.to] || []).push(r.from); });
-      const found = {};
-      batch.forEach((w) => { found[w] = []; });
-      (q.pages || []).forEach((pg) => {
-        if (pg.missing || pg.invalid || !pg.title) return;
-        const file = pg.title.replace(/^File:/, "");
-        [pg.title].concat(redirFrom[pg.title] || []).forEach((t) => {
-          const info = titleInfo[fromNorm[t] || t];
-          if (info && !found[info.w].some((x) => x[1] === file)) found[info.w].push([info.kind, file]);
-        });
-      });
-      batch.forEach((w) => { REC_INDEX[w] = found[w]; });
-      saveRecIndex();
-      await new Promise((r) => setTimeout(r, 120));
-    }
-    if (todo.length) dbg(`錄音索引完成：${recIndexSummary()}`);
-  } catch (e) {
-    dbg(`錄音索引中斷（下次開啟再繼續）：${e && e.message}`);
-  }
-  recIndexRunning = false;
-}
-function recIndexSummary() {
-  const raw = (typeof WORDS !== "undefined" && WORDS.length) ? WORDS.map((w) => w.en) : PHONICS.flatMap((p) => p.words);
-  const words = [...new Set(raw.map((r) => recordableWord(canonicalWord(r))).filter(Boolean))];
-  let has = 0, none = 0, unknown = 0;
-  words.forEach((w) => { const k = REC_INDEX[w]; if (!Array.isArray(k)) unknown++; else if (k.length) has++; else none++; });
-  return `有錄音 ${has}、沒有錄音 ${none}、未查 ${unknown}（共 ${words.length} 個單字）`;
-}
-// Words where the Commons recording turned out to sound wrong/off after
-// listening — force these straight to the device voice instead. Add more
-// lowercase entries here as they're found.
-const FORCE_DEVICE_VOICE_WORDS = new Set(["friday"]);
 let currentAudioEl = null;
 // Fully detach a media element: a paused element that still holds a
 // (failed or half-loaded) source can keep iOS's audio session busy,
@@ -2725,12 +2523,8 @@ function pronounce(rawText, slow) {
     const multi = spokenForms(rawText).length > 1;
     const base = multi ? spokenText(rawText) : canonicalWord(rawText);
     if (currentAudioEl) { releaseAudio(currentAudioEl); currentAudioEl = null; }
-    // default: this site's generated MP3 (Commons recordings only as a backup);
-    // "real" setting: Commons recordings first, generated MP3 as the backup
-    const candidates = SOUND_SOURCE === "real"
-      ? commonsAudioCandidates(base).concat([generatedAudioUrl(base)])
-      : [generatedAudioUrl(base)].concat(commonsAudioCandidates(base));
-    dbg(`── 點擊 "${base}" 口音=${ACCENT} 索引=${recIndexStatus(base)} 錄音候選=${candidates.length} 慢速=${!!slow}`);
+    const candidates = [generatedAudioUrl(base)];
+    dbg(`── 點擊 "${base}" 口音=${ACCENT} 慢速=${!!slow}`);
     const speakOpts = slow ? { slow: true } : null;
     const rate = slow ? 0.7 : 1;
     if (!candidates.length) { if (auto) { release(); return; } ttsUnlocked = true; speak(rawText, 0, release, speakOpts); return; }
@@ -2794,14 +2588,9 @@ function pronounce(rawText, slow) {
     audioEl.addEventListener("error", () => { if (settled) return; dbg(`錄音載入失敗 code=${audioEl.error && audioEl.error.code}`); tryNext(); });
     audioEl.addEventListener("playing", () => {
       if (fellBack) { try { audioEl.pause(); } catch (e) {} return; }
-      const isReal = /upload\.wikimedia\.org/.test(audioEl.src);
-      dbg(isReal ? "真人錄音播放中 ✓" : "預錄發音播放中 ✓");
+      dbg("預錄發音播放中 ✓");
       settled = true;
-      if (isReal) {
-        try { lastRecordingFile = decodeURIComponent(audioEl.src.split("/").pop()).replace(/\.mp3$/, "").replace(/_/g, " "); } catch (e) {}
-        showToast(slow ? "0.7× 慢速 · 真人發音" : "🎙️ 真人發音");
-      }
-      else if (slow) showToast("0.7× 慢速");
+      if (slow) showToast("0.7× 慢速");
       release();
     });
     // Safety net: some failure modes (blocked/hung requests, wrong content
@@ -3134,28 +2923,21 @@ function listCompletionHtml(stats) {
   </div>`;
 }
 /* ---------- sound sources & licences ---------- */
-let lastRecordingFile = null; // Commons file name of the last real recording played
 function toggleCredits() { STATE.showCredits = !STATE.showCredits; render(); }
 function creditsHtml() {
   const open = STATE.showCredits;
-  const last = lastRecordingFile
-    ? `<div style="margin-top:6px;">剛剛播放的真人錄音：<a href="https://commons.wikimedia.org/wiki/File:${encodeURIComponent(lastRecordingFile.replace(/ /g, "_"))}" target="_blank" rel="noopener" style="color:var(--accent);word-break:break-all;">${escapeHtml(lastRecordingFile)}</a>（點開可看錄音者與授權）</div>`
-    : `<div style="margin-top:6px;">播放任一真人錄音後，這裡會出現該錄音的檔案頁連結（含錄音者與授權）。</div>`;
   return `<div class="dailyCard">
     <div class="dailyTop" style="cursor:pointer;margin-bottom:${open ? "8px" : "0"};" onclick="toggleCredits()">
       <div style="font-weight:800;font-size:13.5px;">ℹ️ 聲音來源與授權</div>
       <div style="font-size:12px;color:#8592A6;font-weight:700;">${open ? "收起 ▲" : "展開 ▼"}</div>
     </div>
     ${open ? `<div style="font-size:12px;color:#5B6779;line-height:1.65;">
-      <div style="font-weight:800;color:var(--ink);margin-top:4px;">🎙️ 真人發音（設定為「真人錄音優先」時使用）</div>
-      <div>來自 <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener" style="color:var(--accent);">Wikimedia Commons</a> 志工錄製的發音檔（例如 En-uk-*.ogg、En-us-*.ogg、Lingua Libre），依各檔案頁面標示的授權使用，多為 CC BY-SA 3.0 / 4.0 或公有領域；作者與授權請見各檔案頁面。本網頁直接播放 Commons 提供的檔案，未修改內容。</div>
-      ${last}
-      <div style="font-weight:800;color:var(--ink);margin-top:10px;">🔊 預錄發音（預設）</div>
+      <div style="font-weight:800;color:var(--ink);margin-top:4px;">🔊 預錄發音</div>
       <div>所有單字與片語都有預錄檔，使用開源語音合成模型 <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noopener" style="color:var(--accent);">Kokoro-82M</a>（hexgrad，Apache License 2.0）產生：英式聲音 Lewis（bm_lewis）、美式聲音 Heart（af_heart），每個檔案都經過語音辨識（Whisper）檢查。合成語音為電腦產生，並非真人朗讀。</div>
       <div style="font-weight:800;color:var(--ink);margin-top:10px;">🖼️ 圖片</div>
       <div>單字圖片使用 Google <a href="https://github.com/googlefonts/noto-emoji" target="_blank" rel="noopener" style="color:var(--accent);">Noto Emoji</a> 的向量圖（Apache License 2.0）。</div>
       <div style="font-weight:800;color:var(--ink);margin-top:10px;">📱 裝置語音</div>
-      <div>以上都無法播放時，才使用手機或電腦內建的語音。</div>
+      <div>預錄檔無法播放時，才使用手機或電腦內建的語音。</div>
       <div style="font-weight:800;color:var(--ink);margin-top:10px;">📚 內容</div>
       <div>單字範圍參考 Cambridge English 官方 A2 Key and A2 Key for Schools Vocabulary List（2025 年 8 月版） 整理，單字表版權屬 Cambridge University Press &amp; Assessment；本網頁為個人學習用途，與 Cambridge 無關聯。</div>
     </div>` : ""}
@@ -3170,7 +2952,7 @@ const BACKUP_APPS = [
   ["movers-vocab", "Movers"], ["starters-vocab", "Starters"], ["flyers-vocab", "Flyers"], ["ket-vocab", "KET"], ["pet-vocab", "PET"], ["phonics", "自然發音"],
 ];
 const BACKUP_KEYS = BACKUP_APPS.flatMap(([p]) => [`${p}-progress-v1`, `${p}-hiscore-v1`, `${p}-daily-v1`])
-  .concat(["yle-accent-v1", "yle-sound-source-v1", "yle-autoplay-v1"]);
+  .concat(["yle-accent-v1", "yle-autoplay-v1"]);
 function exportProgressCode() {
   const d = {};
   BACKUP_KEYS.forEach((k) => { try { const v = localStorage.getItem(k); if (v !== null) d[k] = v; } catch (e) {} });
@@ -3277,12 +3059,6 @@ function settingsSheetHtml() {
       <button class="${ACCENT === "uk" ? "on" : ""}" onclick="setAccent('uk')">🇬🇧 英式</button>
       <button class="${ACCENT === "us" ? "on" : ""}" onclick="setAccent('us')">🇺🇸 美式</button>
     </div>
-    <div class="sheetLabel">發音來源</div>
-    <div class="seg">
-      <button class="${SOUND_SOURCE === "gen" ? "on" : ""}" onclick="setSoundSource('gen')">🔊 預錄</button>
-      <button class="${SOUND_SOURCE === "real" ? "on" : ""}" onclick="setSoundSource('real')">🎙️ 真人錄音優先</button>
-    </div>
-    <div class="segNote">${SOUND_SOURCE === "gen" ? "每個字都用同一個預錄聲音，速度快、音量一致。" : "有志工真人錄音的字先播真人錄音，沒有的再用預錄聲音。"}</div>
     <div class="sheetLabel">翻到新卡時自動發音</div>
     <div class="seg">
       <button class="${AUTOPLAY ? "on" : ""}" onclick="setAutoplay(true)">開</button>
@@ -4095,8 +3871,6 @@ if ("speechSynthesis" in window) {
 
 render();
 dbg(`除錯模式 ${navigator.userAgent.replace(/^Mozilla\/5.0 /, "")}`);
-dbg(`錄音索引：${recIndexSummary()}`);
-if (SOUND_SOURCE === "real") setTimeout(buildRecordingIndex, 1500);
 dbg(`英文聲音 ${usableEnglishVoices().map((v) => v.name + "|" + v.lang).join(", ") || "0 個"}；自動選 ${voiceDesc(pickBestVoice())}，手動選 ${(STATE.voicePref && STATE.voicePref.voiceURI) || "無"}`);
 </script>
 </body>
